@@ -105,8 +105,10 @@ class FirmwarePacker:
         # Critical: Copy manifest BEFORE Context init
         for f in ['manifest.json5', 'ameba_layout.ld']:
             src = self.module_dir / 'ameba' / self.soc_name / f
+            if f == 'ameba_layout.ld' and getattr(self.args, 'layout_file', None):
+                src = Path(self.args.layout_file)
             if src.exists():
-                shutil.copy(src, self.target_dir)
+                shutil.copy(src, self.target_dir / f)
             else:
                 logger.warning(f"Warning: {f} not found at {src}")
 
@@ -139,8 +141,8 @@ class FirmwarePacker:
                     with open(f, 'rb') as infile:
                         shutil.copyfileobj(infile, outfile)
 
-    def copy_blob(self, blob_name: str, dest_path: Path, optional=False):
-        blob_path = self.module_dir / 'zephyr' / 'blobs' / 'ameba' / self.soc_name / 'bin' / blob_name
+    def copy_blob(self, blob_name: str, dest_path: Path, optional=False, subdir=''):
+        blob_path = self.module_dir / 'zephyr' / 'blobs' / 'ameba' / self.soc_name / 'bin' / subdir / blob_name
         if blob_path.exists():
             shutil.copy(blob_path, dest_path)
         elif not optional:
@@ -350,9 +352,8 @@ def handle_amebadplus(p: FirmwarePacker):
     km4_boot = td / 'boot.bin'
     p.copy_blob('km4_boot_all.bin', km4_boot)
 
-    km0_blob_name = 'km0_image2_all_coex.bin' if p.args.bt_coexist else 'km0_image2_all.bin'
-    km0_img2 = td / km0_blob_name
-    p.copy_blob(km0_blob_name, km0_img2)
+    km0_img2 = td / 'km0_image2_all.bin'
+    p.copy_blob('km0_image2_all.bin', km0_img2)
     km4_img3 = td / 'km4_image3_all.bin'
     p.copy_blob('km4_image3_all.bin', km4_img3, optional=True)
 
@@ -407,9 +408,8 @@ def handle_amebag2(p: FirmwarePacker):
     boot_bin = p.target_dir / 'boot.bin'
     p.copy_blob('amebagreen2_boot.bin', boot_bin)
 
-    km4ns_blob_name = 'km4ns_image2_all_coex.bin' if p.args.bt_coexist else 'km4ns_image2_all.bin'
-    km4ns_img2 = p.target_dir / km4ns_blob_name
-    p.copy_blob(km4ns_blob_name, km4ns_img2)
+    km4ns_img2 = p.target_dir / 'km4ns_image2_all.bin'
+    p.copy_blob('km4ns_image2_all.bin', km4ns_img2)
 
     km4tz_img3 = p.target_dir / 'km4tz_image3_all.bin'
     p.copy_blob('km4tz_image3_all.bin', km4tz_img3, optional=True)
@@ -537,10 +537,15 @@ def handle_amebasmart(p: FirmwarePacker):
     map_file = td / 'target_img2.map'
     shutil.copy(raw_map, map_file)
 
-    # 2. Create empty xip_image2 (0 bytes - CONFIG_IMG2_PSRAM=y means no XIP code)
+    # 2. xip_image2: empty for the PSRAM layout, zephyr.bin with --img2-flash.
+    #    Keep it the first AP sub-image: the bootloader maps 0x0E000000 to its header.
     xip_bin = td / 'xip_image2.bin'
-    with open(xip_bin, 'wb') as f:
-        pass  # Empty file, prepend_header will produce a header-only output
+    if p.args.img2_flash:
+        shutil.copy(p.zephyr_bin, xip_bin)
+        p.axf2bin_run('pad', '-i', xip_bin, '-l', 32)
+    else:
+        with open(xip_bin, 'wb') as f:
+            pass  # Empty file, prepend_header will produce a header-only output
 
     # 3. Collect ATF build outputs (BL33=zephyr.bin is already inside fip.bin)
     tfa_image_dir = p.zephyr_bin.parent.parent / 'tfa' / 'project_ap' / 'image'
@@ -560,8 +565,7 @@ def handle_amebasmart(p: FirmwarePacker):
     p.axf2bin_run('pad', '-i', fip, '-l', 32)
 
     # 5. Generate synthetic map file with ATF layout symbols.
-    layout_addr = parse_amebasmart_layout_addrs(
-        Path(__file__).resolve().parents[1] / 'amebasmart' / 'ameba_layout.ld')
+    layout_addr = parse_amebasmart_layout_addrs(td / 'ameba_layout.ld')
     atf_map = td / 'atf_layout.map'
     with open(atf_map, 'w') as f:
         f.write(f"{hex(layout_addr['xip'])}  .xip_image2.text  __flash_text_start__\n")
@@ -588,13 +592,14 @@ def handle_amebasmart(p: FirmwarePacker):
     ap_image = td / 'ap_image_all.bin'
     p.concat_files([xip_pre, bl1_sram_pre, bl1_pre, fip_pre], ap_image)
 
-    # 8. Copy blobs
+    # 8. Copy blobs.  The KM4 bootloader and app hard-code their layout and must
+    #    both come from bin/img2_flash/ with --img2-flash; KM0 is the same.
+    km4_dir = 'img2_flash' if p.args.img2_flash else ''
     km0_img2 = td / 'km0_image2_all.bin'
     p.copy_blob('km0_image2_all.bin', km0_img2)
 
-    km4_img2_name = 'km4_image2_all_coex.bin' if p.args.bt_coexist else 'km4_image2_all.bin'
-    km4_img2 = td / km4_img2_name
-    p.copy_blob(km4_img2_name, km4_img2)
+    km4_img2 = td / 'km4_image2_all.bin'
+    p.copy_blob('km4_image2_all.bin', km4_img2, subdir=km4_dir)
 
     # 9. fw_pack --image2: generates cert.bin + manifest.bin, handles RSIP, and assembles final app
     km0_km4_ca32_app = td / 'km0_km4_ca32_app.bin'
@@ -603,7 +608,7 @@ def handle_amebasmart(p: FirmwarePacker):
 
     # 10. Process boot image
     km4_boot = td / 'km4_boot_all.bin'
-    p.copy_blob('km4_boot_all.bin', km4_boot)
+    p.copy_blob('km4_boot_all.bin', km4_boot, subdir=km4_dir)
     boot_cut = td / 'km4_boot.bin'
     p.axf2bin_run('cut', '-o', boot_cut, '-i', km4_boot, '-l', 4096)
     p.axf2bin_run('fw_pack', '-o', km4_boot, '--image1', boot_cut)
@@ -618,8 +623,14 @@ def main():
     parser.add_argument("--bin-file", default='', help="Zephyr binary")
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--module-dir", required=True)
-    parser.add_argument("--bt-coexist", action="store_true")
     parser.add_argument("--mcuboot", action="store_true")
+    parser.add_argument("--layout-file",
+                        help="ameba_layout.ld to use instead of <module-dir>/ameba/<soc>/ameba_layout.ld "
+                             "(amebasmart: the SDK file preprocessed for the build's layout)")
+    parser.add_argument("--img2-flash", action="store_true",
+                        help="amebasmart: SDK CONFIG_IMG2_FLASH layout (zephyr.bin as the CA32 AP "
+                             "XIP sub-image, KM4 blobs from bin/img2_flash/; --layout-file must be "
+                             "preprocessed with CONFIG_IMG2_FLASH)")
     args = parser.parse_args()
 
     try:

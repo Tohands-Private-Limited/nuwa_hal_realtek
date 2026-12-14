@@ -5,8 +5,14 @@ zephyr_compile_options(-mcmse)
 
 set(LIB_PATH ${ZEPHYR_CURRENT_MODULE_DIR}/zephyr/blobs/ameba/${CONFIG_SOC_SERIES}/lib)
 zephyr_link_libraries(${LIB_PATH}/lib_chipinfo.a)
-# SYSTIMER_* is not in the secure ROM
-zephyr_link_libraries(${LIB_PATH}/lib_rom.a)
+if(CONFIG_TRUSTED_EXECUTION_NONSECURE)
+  # NS cannot run the secure ROM: link the RAM copy of the ROM drivers
+  zephyr_link_libraries(${LIB_PATH}/lib_rom_tz.a)
+else()
+  # SYSTIMER_* is not in the secure ROM
+  zephyr_link_libraries(${LIB_PATH}/lib_rom.a)
+endif()
+zephyr_link_libraries_ifdef(CONFIG_MCUBOOT ${LIB_PATH}/lib_bootloader.a)
 
 zephyr_link_libraries_ifdef(CONFIG_PM
   ${LIB_PATH}/lib_pmc.a
@@ -16,6 +22,8 @@ zephyr_include_directories(
   include
   source/fwlib/include
   source/fwlib/include/rom
+  source/loader/bootloader
+  source/loader/mcuboot
 )
 
 # used by common
@@ -56,6 +64,20 @@ zephyr_library_sources_ifdef(CONFIG_PM
   source/fwlib/ram_km55tz/ameba_pmc.c
 )
 
-# Secure image without TrustZone: link the secure ROM symbols
-zephyr_link_libraries(-T${CMAKE_CURRENT_SOURCE_DIR}/ld/ameba_rom_symbol_acut_s.ld)
+zephyr_library_sources_ifdef(CONFIG_MCUBOOT
+  source/loader/bootloader/bootloader_km55tz.c
+  source/loader/bootloader/bootloader_clk.c
+  source/loader/mcuboot/boot_prepare.c
+  source/fwlib/ram_common/ameba_psram.c
+  source/fwlib/ram_common/ameba_ldo.c
+  source/fwlib/ram_km55tz/ameba_flashclk.c
+  source/fwlib/ram_km55tz/ameba_nor_flash.c
+)
+
+if(CONFIG_TRUSTED_EXECUTION_NONSECURE)
+  zephyr_link_libraries(-T${CMAKE_CURRENT_SOURCE_DIR}/ld/ameba_rom_symbol_acut.ld)
+else()
+  # Secure image without TrustZone: link the secure ROM symbols
+  zephyr_link_libraries(-T${CMAKE_CURRENT_SOURCE_DIR}/ld/ameba_rom_symbol_acut_s.ld)
+endif()
 ameba_rom_libc_wrap(strcpy strncpy)

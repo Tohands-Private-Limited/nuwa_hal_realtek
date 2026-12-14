@@ -8,7 +8,6 @@ zephyr_link_libraries_ifdef(CONFIG_MCUBOOT ${LIB_PATH}/lib_bootloader.a)
 
 zephyr_link_libraries_ifdef(CONFIG_WIFI_AMEBA
   ${LIB_PATH}/lib_wifi_whc_ipc_host.a
-  ${LIB_PATH}/lib_wifi_api.a
   ${LIB_PATH}/lib_rtw_event.a
   ${LIB_PATH}/lib_wpa_lite.a
   ${LIB_PATH}/lib_wifi_com_sec.a
@@ -94,6 +93,7 @@ zephyr_library_sources_ifdef(CONFIG_MCUBOOT
   source/fwlib/ram_common/ameba_pll.c
   source/fwlib/ram_common/ameba_fault_handle.c
   source/fwlib/ram_km4/ameba_flashclk.c
+  source/fwlib/ram_km4/ameba_nor_flash.c
 )
 
 if(CONFIG_MCUBOOT)

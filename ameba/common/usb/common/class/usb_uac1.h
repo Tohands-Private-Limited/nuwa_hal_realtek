@@ -1,0 +1,166 @@
+/*
+ * Copyright (c) 2026 Realtek Semiconductor Corp.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#ifndef USB_UAC1_H
+#define USB_UAC1_H
+
+/* Includes ------------------------------------------------------------------*/
+
+#include "usb_uac.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** @addtogroup USB_Common_API USB Common API
+ *  @{
+ */
+
+/* Exported defines ----------------------------------------------------------*/
+
+/** @addtogroup USB_Common_Constants USB Common Constants
+ *  @{
+ */
+/** @defgroup USB_Common_UAC1_Constants USB UAC1 Constants (UAC 1.0)
+ *  @brief UAC 1.0 descriptor, request and terminal definitions shared by the USBD and USBH UAC drivers.
+ *  @{
+ */
+
+#define USB_UAC1_VERSION_01_00                      0x100U
+
+/* usbd uac */
+#define USB_UAC1_IF_IDX_AC_HEADSET                          0x00U
+#define USB_UAC1_IF_IDX_AS_HEADSET_HEADPHONES               0x01U
+
+/*  4.3.2.5 Feature Unit Descriptor  bmaControls */
+#define USB_UAC1_CONTROL_MUTE                               BIT0
+#define USB_UAC1_CONTROL_VOLUME                             BIT1
+#define USB_UAC1_CONTROL_BASS                               BIT2
+#define USB_UAC1_CONTROL_MID                                BIT3
+#define USB_UAC1_CONTROL_TREBLE                             BIT4
+
+/* A.5 Audio Class-Specific AC Interface Descriptor Subtypes (UAC1-specific) */
+#define USB_UAC1_MIXER_UNIT                  0x04
+#define USB_UAC1_SELECTOR_UNIT               0x05
+#define USB_UAC1_PROCESSING_UNIT             0x07
+#define USB_UAC1_EXTENSION_UNIT              0x08
+
+/* A.6 Audio Class-Specific AS Interface Descriptor Subtypes (UAC1-specific) */
+#define USB_UAC1_FORMAT_SPECIFIC             0x03
+
+/* A.7 Processing Unit Process Types */
+#define USB_UAC1_PROCESS_UNDEFINED           0x00
+#define USB_UAC1_PROCESS_UP_DOWNMIX          0x01
+#define USB_UAC1_PROCESS_DOLBY_PROLOGIC      0x02
+#define USB_UAC1_PROCESS_STEREO_EXTENDER     0x03
+#define USB_UAC1_PROCESS_REVERB              0x04
+#define USB_UAC1_PROCESS_CHORUS              0x05
+#define USB_UAC1_PROCESS_DYN_RANGE_COMP      0x06
+
+/* A.9 Audio Class-Specific Request Codes (UAC1-specific, with direction in bRequest) */
+#define USB_UAC1_SET_CUR                     0x01
+#define USB_UAC1_GET_CUR                     0x81
+#define USB_UAC1_SET_MIN                     0x02
+#define USB_UAC1_GET_MIN                     0x82
+#define USB_UAC1_SET_MAX                     0x03
+#define USB_UAC1_GET_MAX                     0x83
+#define USB_UAC1_SET_RES                     0x04
+#define USB_UAC1_GET_RES                     0x84
+#define USB_UAC1_SET_MEM                     0x05
+#define USB_UAC1_GET_MEM                     0x85
+#define USB_UAC1_GET_STAT                    0xFF
+
+/* AC Descriptor Length */
+#define USB_UAC1_AC_IF_HEADER_LEN                   0x09U
+#define USB_UAC1_AC_IN_TTY_DESC_LEN                 0x0CU
+#define USB_UAC1_AC_OUT_TTY_DESC_LEN                0x09U
+#define USB_UAC1_AC_FUNC_UNIT_DESC_LEN              0x08U
+
+/* AS Descriptor Length */
+#define USB_UAC1_AS_IF_DESC_LEN                     0X07U
+#define USB_UAC1_AS_FRT_TYPE_DESC_LEN               0x08U
+#define USB_UAC1_EP_DESC_LEN                        0X09U
+#define USB_UAC1_AUDIO_DATA_EP_DESC_LEN             0X07U
+
+/* 4.6.1.2 Class-Specific AS Isochronous Audio Data Endpoint Descriptor bmAttributes */
+#define USB_UAC1_EP_ATTR_SAMPLING_FREQ_CONTROL      BIT0
+
+/* Formats - A.1.1 Audio Data Format Type I Codes */
+#define USB_UAC1_FORMAT_TYPE_I_UNDEFINED     0x0
+#define USB_UAC1_FORMAT_TYPE_I_PCM           0x1
+#define USB_UAC1_FORMAT_TYPE_I_PCM8          0x2
+#define USB_UAC1_FORMAT_TYPE_I_IEEE_FLOAT    0x3
+#define USB_UAC1_FORMAT_TYPE_I_ALAW          0x4
+#define USB_UAC1_FORMAT_TYPE_I_MULAW         0x5
+
+/* Formats - A.2 Format Type Codes */
+#define USB_UAC1_FORMAT_TYPE_UNDEFINED       0x0
+#define USB_UAC1_FORMAT_TYPE_I               0x1
+#define USB_UAC1_FORMAT_TYPE_II              0x2
+#define USB_UAC1_FORMAT_TYPE_III             0x3
+#define USB_UAC1_EXT_FORMAT_TYPE_I           0x81
+#define USB_UAC1_EXT_FORMAT_TYPE_II          0x82
+#define USB_UAC1_EXT_FORMAT_TYPE_III         0x83
+
+/** @} End of USB_Common_UAC1_Constants group */
+/** @} End of USB_Common_Constants group */
+
+/* Exported types ------------------------------------------------------------*/
+
+/** @addtogroup USB_Common_Types USB Common Types
+ *  @{
+ */
+/** @defgroup USB_Common_UAC1_Types USB UAC1 Types (UAC 1.0)
+ *  @brief UAC 1.0 descriptor layouts shared by the USBD and USBH UAC drivers.
+ *  @{
+ */
+
+/* Class-Specific AC Interface Descriptor header */
+typedef struct {
+	uint8_t bLength;
+	uint8_t bDescriptorType;
+	uint8_t bDescriptorSubtype;
+} __PACKED usb_ac_itf_desc_header_t;
+
+/* 4.6.1.2 Class-Specific AS Isochronous Audio Data Endpoint Descriptor */
+typedef struct {
+	uint8_t bLength;
+	uint8_t bDescriptorType;
+	uint8_t bDescriptorSubtype;
+	uint8_t bmAttributes;
+	uint8_t bLockDelayUnits;
+	uint16_t wLockDelay;
+} __PACKED usb_uac1_as_ep_desc_t;
+
+/* 2.2.5 Type I Format Type Descriptor */
+typedef struct {
+	uint8_t bLength;                  /* in bytes: 8 + (ns * 3) */
+	uint8_t bDescriptorType;          /* USB_DT_CS_INTERFACE */
+	uint8_t bDescriptorSubtype;       /* FORMAT_TYPE */
+	uint8_t bFormatType;              /* FORMAT_TYPE_1 */
+	uint8_t bNrChannels;              /* physical channels in the stream */
+	uint8_t bSubframeSize;            /* */
+	uint8_t bBitResolution;
+	uint8_t bSamFreqType;
+	uint8_t tSamFreq[3][3];
+} __PACKED usb_uac1_format_type_i_desc_t;
+
+/** @} End of USB_Common_UAC1_Types group */
+/** @} End of USB_Common_Types group */
+
+/* Exported macros -----------------------------------------------------------*/
+
+/* Exported variables --------------------------------------------------------*/
+
+/* Exported functions --------------------------------------------------------*/
+
+/** @} End of USB_Common_API group */
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* USB_UAC1_H */

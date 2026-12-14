@@ -11,7 +11,6 @@ set(WIFI_LIB_PATH ${LIB_PATH})
 zephyr_link_libraries_ifdef(CONFIG_WIFI_AMEBA
   ${WIFI_LIB_PATH}/lib_wifi_whc_ipc_host.a
   ${WIFI_LIB_PATH}/lib_rtw_event.a
-  ${WIFI_LIB_PATH}/lib_wifi_api.a
   ${WIFI_LIB_PATH}/lib_wpa_lite.a
   ${WIFI_LIB_PATH}/lib_wifi_common.a
   ${WIFI_LIB_PATH}/lib_coex_api.a
@@ -100,6 +99,7 @@ zephyr_library_sources_ifdef(CONFIG_MCUBOOT
   source/fwlib/ram_common/ameba_psram.c
   source/fwlib/ram_common/ameba_ldo.c
   source/fwlib/ram_km4tz/ameba_flashclk.c
+  source/fwlib/ram_km4tz/ameba_nor_flash.c
 )
 
 if(CONFIG_MCUBOOT)

@@ -5,17 +5,22 @@
  */
 
 #include "osif.h"
-#include "hci/hci_common.h"
+#include "hci_controller.h"
 #include "hci_uart.h"
 #include "hci_platform.h"
 #include "bt_debug.h"
 #include "ameba.h"
 #include "platform_autoconf.h"
-#include "os_wrapper.h"
+#if defined(CONFIG_WLAN) && CONFIG_WLAN
+#include "wifi_api_types.h"
+extern void wifi_ps_en_by_bt_state(u8 enable);
+extern int wifi_is_running(unsigned char wlan_idx);
+#endif
 #if defined(CONFIG_BT_COEXIST)
 #include "rtw_coex_host_api.h"
+#else
+//#error "Please Enable Coexist!!!"
 #endif
-#include "rtw_wifi_defs.h"
 
 #define HCI_PHY_EFUSE_OFFSET       0x740
 #define HCI_PHY_EFUSE_LEN          0x70
@@ -48,8 +53,8 @@ unsigned char hci_init_config_3v3[] = {
 	/* BT MAC Address */
 	0x30, 0x00, 0x06, 0x8A, 0xD5, 0x23, 0x4C, 0xE0, 0x00,
 
-	/* LOG Uart Baudrate 115200 */
-	0x08, 0x00, 0x04, 0x00, 0xC2, 0x01, 0x00,
+	/* LOG Uart Baudrate 500000 */
+	0x08, 0x00, 0x04, 0x20, 0xA1, 0x07, 0x00,
 
 	/* HCI Uart Baudrate 3M */
 	0x0C, 0x00, 0x04, 0x01, 0x80, 0x92, 0x04,
@@ -84,8 +89,8 @@ unsigned char hci_init_config_1v8[] = {
 	/* BT MAC Address */
 	0x30, 0x00, 0x06, 0x8A, 0xD5, 0x23, 0x4C, 0xE0, 0x00,
 
-	/* LOG Uart Baudrate 115200 */
-	0x08, 0x00, 0x04, 0x00, 0xC2, 0x01, 0x00,
+	/* LOG Uart Baudrate 500000 */
+	0x08, 0x00, 0x04, 0x20, 0xA1, 0x07, 0x00,
 
 	/* HCI Uart Baudrate 3M */
 	0x0C, 0x00, 0x04, 0x01, 0x80, 0x92, 0x04,
@@ -115,10 +120,6 @@ unsigned int hci_init_config_len = 0;
 
 static uint8_t  hci_cfg_bd_addr[HCI_MAC_ADDR_LEN] = {0};
 static uint32_t hci_cfg_flag                      = 0;
-
-extern int wifi_set_ips_internal(u8 enable);
-extern int wifi_set_lps_enable(u8 enable);
-extern int wifi_is_running(unsigned char wlan_idx);
 
 void hci_platform_cfg_bd_addr(uint8_t *bdaddr)
 {
@@ -193,6 +194,8 @@ void hci_platform_bt_rf_calibration(void)
 
 		rtk_coex_btc_bt_rfk(&p_temp_pram, sizeof(struct bt_rfk_param));
 	}
+#else
+	BT_LOGE("BT_COEXIST disabled! ignore bt_rfk!");
 #endif
 }
 
@@ -218,6 +221,7 @@ int hci_platform_get_rx_adck_data(uint8_t *data, uint8_t len)
 	(void) data;
 	(void) len;
 
+	BT_LOGE("BT_COEXIST disabled! ignore bt_rx_adck!");
 	return HCI_FAIL;
 #endif
 }
@@ -386,15 +390,8 @@ static void bt_power_on(void)
 	set_reg_value(0x41008200, BIT1, 1);             /* enable BT Power Cut */
 	osif_delay_us(40);
 	set_reg_value(0x41008200, BIT17, 0);            /* disable ISO of BT */
-	set_reg_value(0x41008208, BIT2, 1);             /* enable WL RFAFE control circuit */
-	set_reg_value(0x41008480, BIT5 | BIT6, 3);      /* enable RFAFE */
-	set_reg_value(0x410084A8, BIT4, 1);             /* enable WL_CKI_80M_RFC, default=1, can skip */
-	set_reg_value(0x410084A8, BIT3, 0);             /* when WL RFAFE enter power off, keep WLRFC not power off */
 	set_reg_value(0x41008208, BIT1, 1);             /* release BTON reset */
 	osif_delay_us(100);
-	if (HCI_BT_KEEP_WAKE) {
-		set_reg_value(0x41008280, BIT13, 1);        /* enable HOST_WAKE_BT */
-	}
 }
 
 void bt_power_off(void)
@@ -417,13 +414,6 @@ void bt_power_off(void)
 	osif_delay_us(100);
 	set_reg_value(0x41008280, BIT5, 0);             /* disable request poff xtal and swr, for next POFF flow */
 	set_reg_value(0x41008208, BIT1, 0);             /* assert BTON reset */
-#if defined(CONFIG_WLAN) && CONFIG_WLAN
-	if (!(wifi_is_running(STA_WLAN_INDEX) || wifi_is_running(SOFTAP_WLAN_INDEX)))
-#endif
-	{
-		set_reg_value(0x41008480, BIT5 | BIT6, 0);  /* disable RFAFE (if WIFI active, keep 2'b11) */
-		set_reg_value(0x41008208, BIT2, 0);         /* disable WL RFAFE control circuit (if WIFI active, keep 1'b1) */
-	}
 	set_reg_value(0x41008200, BIT17, 1);            /* enable ISO of BT */
 	set_reg_value(0x41008200, BIT1, 0);             /* disable BT Power Cut */
 	set_reg_value(0x41008280, BIT13, 0);            /* disable HOST_WAKE_BT */
@@ -456,10 +446,7 @@ bool rtk_bt_pre_enable(void)
 		return false;
 	}
 
-	if (hci_is_wifi_need_leave_ps()) {
-		wifi_set_lps_enable(FALSE);
-		wifi_set_ips_internal(FALSE);
-	}
+	wifi_ps_en_by_bt_state(DISABLE);
 #endif
 
 	return true;
@@ -468,10 +455,7 @@ bool rtk_bt_pre_enable(void)
 void rtk_bt_post_enable(void)
 {
 #if defined(CONFIG_WLAN) && CONFIG_WLAN
-	if (hci_is_wifi_need_leave_ps()) {
-		wifi_set_lps_enable(wifi_user_config.lps_enable);
-		wifi_set_ips_internal(wifi_user_config.ips_enable);
-	}
+	wifi_ps_en_by_bt_state(ENABLE);
 #endif
 }
 
@@ -519,6 +503,12 @@ void hci_platform_close(void)
 	/* BT Controller Power Off */
 	bt_power_off();
 
+	/* Trigger WL re-enter IPS flow */
+#if defined(CONFIG_WLAN) && CONFIG_WLAN
+	wifi_ps_en_by_bt_state(DISABLE);
+	wifi_ps_en_by_bt_state(ENABLE);
+#endif
+
 	/* UART Close */
 	hci_uart_close();
 
@@ -537,11 +527,6 @@ void hci_platform_get_config(uint8_t **buf, uint16_t *len)
 {
 	*buf = hci_init_config;
 	*len = hci_init_config_len;
-}
-
-void hci_platform_force_uart_rts(bool op)
-{
-	hci_uart_force_rts(op);
 }
 
 void hci_platform_debug_enable(void)

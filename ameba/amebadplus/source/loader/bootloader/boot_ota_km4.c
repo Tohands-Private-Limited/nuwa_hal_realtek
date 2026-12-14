@@ -7,6 +7,7 @@
 #include "ameba_soc.h"
 #include "boot_security_km4.h"
 #include "boot_ota_km4.h"
+#include "ameba_ota_rollback.h"
 #ifdef CONFIG_COMPRESS_OTA_IMG
 #include "ameba_boot_lzma.h"
 #endif
@@ -58,23 +59,8 @@ u32 BOOT_OTA_GetManifestSize(Manifest_TypeDef *Manifest)
   */
 static s64 BOOT_OTA_GetCertRollbackVer(void)
 {
-	u32 tmp, Anti_VerNum = 0;
-
-	/* Cert/app version is same, so Anti_VerNum for cert/app can be same */
-	if (SYSCFG_OTP_AntiRollback()) {
-		tmp = HAL_READ16(OTPC_REG_BASE, SEC_BOOT_IMGVER0);
-
-		for (int i = 0; i < 16; i++) {
-			if ((tmp & BIT(i)) == 0) {
-				Anti_VerNum++;
-			}
-		}
-
-		/*Only Check MajorImgVer with Anti_VerNum in otp*/
-		Anti_VerNum = Anti_VerNum << 16;
-	}
-
-	return Anti_VerNum;
+	/* Only Check MajorImgVer with the APP version in otp, the BOOT version is checked by the ROM */
+	return (s64)OTA_AntiRollback_GetAppVer() << 16;
 }
 
 /**
@@ -188,8 +174,9 @@ u8 BOOT_LoadSubImage(SubImgInfo_TypeDef *SubImgInfo, u32 StartAddr, u8 Num, char
 		DstAddr = ImgHdr.image_addr - IMAGE_HEADER_LEN;
 		Len = ImgHdr.image_size + IMAGE_HEADER_LEN;
 
+		/* header-only sub-image is not copied, skip the destination check */
 		/* anything but flash has to be memory outside of the bootloader, this also refuses a wrapped DstAddr */
-		if (!IS_FLASH_ADDR(DstAddr) && !BOOT_SubImgDstValid(DstAddr, Len)) {
+		if (!IS_FLASH_ADDR(DstAddr) && (Len != IMAGE_HEADER_LEN) && !BOOT_SubImgDstValid(DstAddr, Len)) {
 			RTK_LOGD(TAG, "%s invalid\n", ImgName[i]);
 			return FALSE;
 		}
@@ -513,6 +500,9 @@ u8 BOOT_OTA_IMG(void)
 	if (ValidIMGNum == NONEVALIDIMG) {
 		goto Fail;
 	}
+
+	/* step2.2: pick the APP slot for this boot by the ROM BootCnt */
+	ImgIndex = OTA_Rollback_SelectApp(ImgIndex, ValidIMGNum);
 
 	version = (u32)(Ver[ImgIndex] & 0xFFFFFFFF);
 	/* step3: check img from selected idx */

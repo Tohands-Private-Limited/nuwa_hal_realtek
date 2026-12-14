@@ -26,7 +26,9 @@ static const char *const TAG = "BOOT";
 /* From usrcfg/amebasmart/ameba_bootcfg.c: MEM-SWR-only power mode select. */
 extern u8 Boot_MemSwr_Only;
 
-#define RSIP_WIN_SZ         0x100000UL     /* 1 MB per XIP window */
+#define KM0_XIP_END         0x0D000000UL
+#define KM4_XIP_END         0x0E000000UL
+#define CA32_XIP_END        0x10000000UL
 
 /* BOOT_RSIP_Load_Image - read the RSIP IV from slot0's custom TLV
  * (CONFIG_AMEBA_RSIP_IV_TYPE_IN_TLV). */
@@ -159,16 +161,17 @@ static bool boot_load_sub_image(SubImgInfo_TypeDef *sub_info, uint32_t start_add
 }
 
 static uint32_t boot_copy_core_image(uint32_t mmu_idx, uint32_t otf_idx,
-									 uint32_t LogAddr, uint32_t PhyAddr,
+									 uint32_t LogAddr, uint32_t WinEnd,
+									 uint32_t PhyAddr,
 									 SubImgInfo_TypeDef *sub_info, uint32_t num,
 									 const char *const *img_name)
 {
 	uint32_t ImgAddr, TotalLen = 0, i;
 
-	RSIP_MMU_Config(mmu_idx, LogAddr, LogAddr + RSIP_WIN_SZ, PhyAddr);
+	RSIP_MMU_Config(mmu_idx, LogAddr, WinEnd - 0x20, PhyAddr);
 	RSIP_MMU_Cmd(mmu_idx, ENABLE);
 	RSIP_MMU_Cache_Clean();
-	BOOT_OTFCheck(LogAddr, LogAddr + RSIP_WIN_SZ, OTF_IV_IMG2_IDX, otf_idx);
+	BOOT_OTFCheck(LogAddr, WinEnd - 0x20, OTF_IV_IMG2_IDX, otf_idx);
 
 	ImgAddr = SYSCFG_OTP_BootFromNor() ? LogAddr : PhyAddr;
 	if (!boot_load_sub_image(sub_info, ImgAddr, num, img_name)) {
@@ -186,8 +189,8 @@ static uint32_t Boot_Copy_KM0_Image(uint32_t LogAddr, uint32_t PhyAddr,
 {
 	static const char *const Km0Label[] = {"KM0 XIP IMG", "KM0 SRAM", "KM0 DRAM"};
 
-	return boot_copy_core_image(MMU_LP_IDX, OTF_LP_IDX, LogAddr, PhyAddr,
-								sub_info, sizeof(Km0Label) / sizeof(char *), Km0Label);
+	return boot_copy_core_image(MMU_LP_IDX, OTF_LP_IDX, LogAddr, KM0_XIP_END,
+								PhyAddr, sub_info, sizeof(Km0Label) / sizeof(char *), Km0Label);
 }
 
 static uint32_t Boot_Copy_KM4_Image(uint32_t LogAddr, uint32_t PhyAddr,
@@ -195,8 +198,8 @@ static uint32_t Boot_Copy_KM4_Image(uint32_t LogAddr, uint32_t PhyAddr,
 {
 	static const char *const Km4Label[] = {"KM4 XIP IMG", "KM4 SRAM", "KM4 DRAM"};
 
-	return boot_copy_core_image(MMU_HP_IDX, OTF_HP_IDX, LogAddr, PhyAddr,
-								sub_info, sizeof(Km4Label) / sizeof(char *), Km4Label);
+	return boot_copy_core_image(MMU_HP_IDX, OTF_HP_IDX, LogAddr, KM4_XIP_END,
+								PhyAddr, sub_info, sizeof(Km4Label) / sizeof(char *), Km4Label);
 }
 
 static uint32_t Boot_Copy_AP_Image(uint32_t LogAddr, uint32_t PhyAddr,
@@ -206,8 +209,8 @@ static uint32_t Boot_Copy_AP_Image(uint32_t LogAddr, uint32_t PhyAddr,
 										  "AP BL1 DRAM", "AP FIP"
 										 };
 
-	return boot_copy_core_image(MMU_AP_IDX, OTF_AP_IDX, LogAddr, PhyAddr,
-								sub_info, sizeof(APLabel) / sizeof(char *), APLabel);
+	return boot_copy_core_image(MMU_AP_IDX, OTF_AP_IDX, LogAddr, CA32_XIP_END,
+								PhyAddr, sub_info, sizeof(APLabel) / sizeof(char *), APLabel);
 }
 
 static void BOOT_RSIP_MMU_Config(uint32_t flash_phy_addr, uint8_t app_flash_id,
@@ -349,7 +352,7 @@ void boot_prepare(uint32_t flash_phy_addr, uint8_t app_flash_id,
 
 	RRAM->IMQ_INIT_DONE = 0;
 
-	flash_highspeed_setup();
+	flash_highspeed_setup(flash_get_readmode(Flash_ReadMode), SPIC_CLK_LIMIT);
 
 	if ((meminfo.mem_type & MCM_TYPE_PSRAM) == MCM_TYPE_PSRAM) {
 		RTK_LOGI(TAG, "Init PSRAM\r\n");

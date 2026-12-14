@@ -20,6 +20,10 @@
 #define WIFI_LOGO_CERTIFICATION 0
 
 #define MACID_HW_MAX_NUM 16
-#define NET_IF_NUM 2
+
+#define ETH_ALEN	6		/* Octets in one ethernet addr	 */
+#define RSNXE_MAX_LEN (18)/*Draft P802.11REVmd_D5.0 p1464*/
+
+#define SUPPORT_5G_CHANNEL
 
 #endif //WLANCONFIG_H

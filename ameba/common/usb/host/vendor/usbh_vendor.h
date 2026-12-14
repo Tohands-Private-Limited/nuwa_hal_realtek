@@ -1,0 +1,248 @@
+/*
+ * Copyright (c) 2024 Realtek Semiconductor Corp.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#ifndef USBH_VENDOR_H
+#define USBH_VENDOR_H
+
+/* Includes ------------------------------------------------------------------*/
+
+#include "usbh.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** @addtogroup USB_Host_API USB Host API
+ *  @{
+ */
+
+/* Exported defines ----------------------------------------------------------*/
+
+/** @addtogroup USB_Host_Constants USB Host Constants
+ * @{
+ */
+/** @addtogroup Host_Vendor_Constants Host Vendor Constants
+ * @{
+ */
+
+/**
+ * @brief  Enable the ISOC test finish log and buffer dump.
+ * @note   Set to 1 for manual debugging only: the dump is count/10 UART lines, which costs
+ *         tens of ms at 115200 baud. It is emitted by the next start of the same pipe, in the
+ *         caller task, never from the ISR.
+ */
+#define USBH_VENDOR_DEBUG            0
+
+#define VENDOR_CLASS_CODE            0xFFU  /**< Vendor Specific Class Code */
+#define VENDOR_SUBCLASS_CODE         0x00U  /**< Vendor Specific SubClass Code */
+#define VENDOR_PROTOCOL              0x00U  /**< Vendor Specific Protocol Code */
+
+/** @} End of Host_Vendor_Constants group */
+/** @} End of USB_Host_Constants group */
+
+/* Exported types ------------------------------------------------------------*/
+
+/** @addtogroup USB_Host_Types USB Host Types
+ * @{
+ */
+/** @addtogroup Host_Vendor_Types Host Vendor Types
+ * @{
+ */
+
+/**
+ * @brief  Transfer gate of the vendor class.
+ */
+typedef enum {
+	VENDOR_STATE_IDLE = 0U, /**< No device attached, the data pipes are closed */
+	VENDOR_STATE_XFER,      /**< Device attached, the data pipes may be used */
+} usbh_vendor_state_t;
+
+/**
+ * @brief Vendor user callback interface structure.
+ */
+typedef struct {
+	/**
+	 * @brief Called when the host driver initialization.
+	 * @return 0 on success, non-zero on failure.
+	 */
+	int (*init)(void);
+
+	/**
+	 * @brief Called when the host driver de-initialization.
+	 */
+	void (*deinit)(void);
+
+	/**
+	 * @brief Called when device attached, used to report device connection status.
+	 */
+	void (*attached)(void);
+
+	/**
+	 * @brief Called when device detached, used to report device disconnection status.
+	 */
+	void (*detached)(void);
+
+	/**
+	 * @brief Called when device setup done, used to indicate that device is ready for data transfer.
+	 */
+	void (*setup)(void);
+
+	/**
+	 * @brief Called when IN transfer is completed, used for application to handle the received IN data.
+	 * @note   Called in the host task for BULK/INTR, where it shall not block. A BULK IN filling an N*MPS request
+	 *         reports its data first, then the terminating ZLP with len 0. Called once within the channel
+	 *         interrupt service routine (ISR) when an ISOC loop ends, with buf NULL and len 0; time-consuming
+	 *         operations (e.g., `RTK_LOG`,`rtos_sema_take`) are not permitted there.
+	 * @param  ep_type: Endpoint type (BULK/INTR/ISOC).
+	 * @param  buf: Pointer to the received data buffer.
+	 * @param  len: Length of received data in bytes.
+	 * @param[in] status: The status of the transfer(0 for success)..
+	 */
+	void (*received)(u8 ep_type, u8 *buf, u32 len, int status);
+
+	/**
+	 * @brief Called when OUT transfer is completed, used to report OUT transfer completion status.
+	 * @note   Called in the host task for BULK/INTR, and once within the channel interrupt service routine (ISR)
+	 *         when an ISOC loop ends;
+	 *         time-consuming operations (e.g., `RTK_LOG`,`rtos_sema_take`) are not permitted there.
+	 * @param ep_type: Endpoint type(BULK/INTR/ISOC)..
+	 */
+	void (*transmitted)(u8 ep_type);
+} usbh_vendor_cb_t;
+
+/**
+ * @brief  Vendor transfer control structure
+ */
+typedef struct {
+	usbh_pipe_t pipe;          /**< USB Host pipe handle */
+	usbh_xfer_t xfer;          /**< Transfer the core drives on pipe up to its completion */
+	u32 xfer_cnt;              /**< Current transfer count (for test loops), same width as the ISOC count API argument */
+	u32 xfer_max_cnt;          /**< Target transfer count (for test loops), same width as the ISOC count API argument */
+	u8 busy;                   /**< Transfer claimed by the API and its completion not yet reported */
+#if USBH_VENDOR_DEBUG
+	u8 xfer_done;              /**< Test loop finished, latched by the ISOC completion and reported by the next start of the pipe */
+	u8 *test_buf;              /**< Buffer for verification/testing, one byte per ISOC test loop */
+#endif
+} usbh_vendor_xfer_t;
+
+/**
+ * @brief  Vendor Host Class Structure
+ */
+typedef struct {
+	const usbh_vendor_cb_t *cb;         /**< Pointer to user callback structure */
+	usb_host_t *host;                   /**< Pointer to USB Host core handle */
+	usbh_vendor_xfer_t bulk_in_xfer;    /**< Bulk IN transfer handle */
+	usbh_vendor_xfer_t bulk_out_xfer;   /**< Bulk OUT transfer handle */
+	usbh_vendor_xfer_t intr_in_xfer;    /**< Interrupt IN transfer handle */
+	usbh_vendor_xfer_t intr_out_xfer;   /**< Interrupt OUT transfer handle */
+	usbh_vendor_xfer_t isoc_in_xfer;    /**< Isochronous IN transfer handle */
+	usbh_vendor_xfer_t isoc_out_xfer;   /**< Isochronous OUT transfer handle */
+	u8 state;                           /**< Transfer gate, @ref usbh_vendor_state_t. */
+} usbh_vendor_host_t;
+
+/** @} End of Host_Vendor_Types group */
+/** @} End of USB_Host_Types group */
+
+/* Exported macros -----------------------------------------------------------*/
+
+/* Exported variables --------------------------------------------------------*/
+
+/* Exported functions --------------------------------------------------------*/
+
+/** @addtogroup USB_Host_Functions USB Host Functions
+ * @{
+ */
+/** @addtogroup Host_Vendor_Functions Host Vendor Functions
+ * @{
+ */
+
+/**
+ * @brief  Initialize the Vendor Class driver.
+ * @note   The core relies on the SOF interrupt to schedule the ISOC transfers and to resume a NAKed BULK
+ *         or INTR transfer, so the host shall run with usbh_config_t::tick_source = USBH_SOF_TICK, or with USBH_SOF_INTR
+ *         set in usbh_config_t::ext_intr_enable.
+ * @param  cb: Pointer to the application callback structure.
+ * @return 0 on success, -RTK_ERR_BADARG for a NULL cb or an init without a prior deinit, other non-zero on failure.
+ */
+int usbh_vendor_init(const usbh_vendor_cb_t *cb);
+
+/**
+ * @brief  De-Initialize the Vendor Class driver.
+ */
+void usbh_vendor_deinit(void);
+
+/**
+ * @brief  Start a BULK transmission.
+ * @param  buf: Pointer to the data buffer to be transmitted.
+ * @param  len: Length of the data in bytes.
+ * @retval Status.
+ */
+int usbh_vendor_bulk_transmit(u8 *buf, u32 len);
+
+/**
+ * @brief  Start a BULK reception.
+ * @param  buf: Pointer to the buffer where received data will be stored.
+ * @param  len: Expected length of data in bytes.
+ * @return 0 on success, non-zero on failure.
+ */
+int usbh_vendor_bulk_receive(u8 *buf, u32 len);
+
+/**
+ * @brief  Start an INTERRUPT transmission.
+ * @param  buf: Pointer to the data buffer to be transmitted.
+ * @param  len: Length of the data in bytes.
+ * @return 0 on success, non-zero on failure.
+ */
+int usbh_vendor_intr_transmit(u8 *buf, u32 len);
+
+/**
+ * @brief  Start an INTERRUPT reception.
+ * @param  buf: Pointer to the buffer where received data will be stored.
+ * @param  len: Expected length of data in bytes.
+ * @return 0 on success, non-zero on failure.
+ */
+int usbh_vendor_intr_receive(u8 *buf, u32 len);
+
+/**
+ * @brief  Start an ISOCHRONOUS transmission.
+ * @param  buf: Pointer to the data buffer to be transmitted.
+ * @param  len: Length of the data in bytes.
+ * @param  count: Number of service intervals to send, one packet each; 0 is rejected.
+ * @return 0 on success, non-zero on failure.
+ */
+int usbh_vendor_isoc_transmit(u8 *buf, u32 len, u32 count);
+
+/**
+ * @brief  Start an ISOCHRONOUS reception.
+ * @param  buf: Pointer to the buffer where received data will be stored.
+ * @param  len: Expected length of data in bytes.
+ * @param  count: Number of service intervals to receive, one packet each; 0 is rejected.
+ * @return 0 on success, non-zero on failure.
+ */
+int usbh_vendor_isoc_receive(u8 *buf, u32 len, u32 count);
+
+/**
+ * @brief  Get the Max Packet Size (MPS) of the BULK IN endpoint.
+ * @retval Max packet size in bytes.
+ */
+u16 usbh_vendor_get_bulk_ep_mps(void);
+
+/**
+ * @brief  Get the Max Packet Size (MPS) of the INTERRUPT IN endpoint.
+ * @retval Max packet size in bytes.
+ */
+u16 usbh_vendor_get_intr_ep_mps(void);
+
+/** @} End of Host_Vendor_Functions group */
+/** @} End of USB_Host_Functions group */
+
+/** @} End of USB_Host_API group */
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* USBH_VENDOR_H */

@@ -1,138 +1,400 @@
+# PLATFORM FILE: the Zephyr Kconfig of nuwa, see PLATFORM_FILES.rst
 # Copyright (c) 2024 Realtek Semiconductor Corp.
 # SPDX-License-Identifier: Apache-2.0
 
+# Class symbols keep the names of the Ameba SDK (component/usb/{device,host}/Kconfig), so the
+# synced class sources, class.cmake and examples build unchanged.
+
 config REALTEK_AMEBA_ZEPHYR_USB
-	bool "RealTek Ameba Zephyr USB stack"
-	default n
+	bool "Realtek Ameba USB stack"
 	depends on DT_HAS_REALTEK_AMEBA_USB_ENABLED
 	help
-	  This option enables the Realtek Ameba Zephyr USB stack.
+	  Realtek Ameba USB device and host stack. The core is the prebuilt
+	  lib_usbd.a / lib_usbh.a, the classes are built from source.
 
 if REALTEK_AMEBA_ZEPHYR_USB
 
-# USB Mode selection
+choice REALTEK_AMEBA_USB_MODE
+	prompt "USB mode"
+	default USB_DEVICE_AMEBA
+
 config USB_DEVICE_AMEBA
-	bool "USB Device Mode"
+	bool "Device"
 
 config USB_HOST_AMEBA
-	bool "USB Host Mode"
+	bool "Host"
+	depends on !SOC_SERIES_AMEBADPLUS
 
-# Device Class selection
-config USBD_CDC_ACM
-	bool "CDC ACM device"
-	depends on USB_DEVICE_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB CDC ACM device.
+endchoice
 
-config USBD_HID
-	bool "HID device"
-	depends on USB_DEVICE_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB HID device.
+if USB_DEVICE_AMEBA
 
-config USBD_MSC
-	bool "MSC device"
-	depends on USB_DEVICE_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB MSC device.
-
-config USBD_MSC_RAM_DISK
-	bool "MSC RAM disk"
-	depends on USBD_MSC
-	help
-	  This option to use RAM as storage media.
-
-config USBD_MSC_RAM_DISK_ZEPHYR_FATFS
-	bool "Use RAM with fatfs"
-	depends on USBD_MSC_RAM_DISK
+comment "USB Device Class Selection"
 
 config USBD_COMPOSITE
 	bool "Composite device"
-	depends on USB_DEVICE_AMEBA
+	help
+	  Composite framework combining the enabled device classes into one
+	  USB device.
+
+config USBD_CDC_ACM
+	bool "CDC ACM"
+
+config USBD_CDC_ECM
+	bool "CDC ECM"
+	help
+	  USB Ethernet device (CDC ECM). The class carries Ethernet frames, the
+	  examples bind it to a Zephyr Ethernet network interface.
+
+config USBD_CDC_NCM
+	bool "CDC NCM"
+	help
+	  USB Ethernet device (CDC NCM). The class carries Ethernet frames, the
+	  examples bind it to a Zephyr Ethernet network interface.
+
+config USBD_CDC_NCM_TX_AGGREGATION
+	bool "NCM TX aggregation"
+	depends on USBD_CDC_NCM
+	help
+	  Pack several Ethernet frames into one NTB towards the host.
+
+config USBD_RNDIS
+	bool "RNDIS"
+	help
+	  USB Ethernet device (RNDIS). The class carries Ethernet frames, the
+	  examples bind it to a Zephyr Ethernet network interface.
+
+config USBD_MSC
+	bool "MSC"
+	select USBD_MSC_USER_DISK
+	help
+	  Mass storage device. The media is supplied by the application through
+	  usbd_msc_config_t::disk_ops; the examples use a Zephyr disk, the SD
+	  card or a RAM disk.
+
+config USBD_MSC_USER_DISK
+	bool
+	help
+	  The MSC class takes its media from usbd_msc_config_t::disk_ops instead
+	  of the SDK VFS, which nuwa does not have.
+
+config USBD_HID
+	bool "HID"
+
+if USBD_HID
+
+choice USBD_HID_TYPE
+	prompt "HID device type"
+	default USBD_HID_MOUSE
+
+config USBD_HID_MOUSE
+	bool "Mouse"
+
+config USBD_HID_KEYBOARD
+	bool "Keyboard"
+
+config USBD_HID_HEADSET
+	bool "Headset buttons"
+	help
+	  Button interface of a USB Type-C headset, combine it with UAC in a
+	  composite device.
+
+config USBD_HID_VENDOR
+	bool "Vendor"
+	help
+	  Vendor defined reports with Report ID on INTR IN and OUT.
+
+endchoice
+
+endif # USBD_HID
+
+config USBD_UAC
+	bool "UAC"
+
+if USBD_UAC
+
+choice USBD_UAC_VERSION
+	prompt "UAC version"
+	default USBD_UAC1
+
+config USBD_UAC1
+	bool "UAC 1.0"
+
+config USBD_UAC2
+	bool "UAC 2.0"
+
+endchoice
+
+choice USBD_UAC_PLAYBACK_CH
+	prompt "Playback max channels"
+	default USBD_UAC_PLAYBACK_CH_2
+
+config USBD_UAC_PLAYBACK_CH_2
+	bool "2"
+
+config USBD_UAC_PLAYBACK_CH_4
+	bool "4"
+
+config USBD_UAC_PLAYBACK_CH_6
+	bool "6"
+
+config USBD_UAC_PLAYBACK_CH_8
+	bool "8"
+
+endchoice
+
+choice USBD_UAC_PLAYBACK_BIT
+	prompt "Playback bit width"
+	default USBD_UAC_PLAYBACK_BIT_16
+
+config USBD_UAC_PLAYBACK_BIT_16
+	bool "16-bit"
+
+config USBD_UAC_PLAYBACK_BIT_24
+	bool "24-bit"
+
+config USBD_UAC_PLAYBACK_BIT_32
+	bool "32-bit"
+
+endchoice
+
+choice USBD_UAC_PLAYBACK_FREQ
+	prompt "Playback max sampling rate"
+	depends on USBD_UAC2
+	default USBD_UAC_PLAYBACK_FREQ_48K
+
+config USBD_UAC_PLAYBACK_FREQ_48K
+	bool "48 kHz"
+
+config USBD_UAC_PLAYBACK_FREQ_96K
+	bool "96 kHz"
+
+config USBD_UAC_PLAYBACK_FREQ_192K
+	bool "192 kHz"
+
+endchoice
+
+config USBD_UAC_PLAYBACK_FEEDBACK
+	bool "Playback feedback endpoint (asynchronous)"
+	help
+	  Add an explicit feedback ISOC IN endpoint to every playback alt
+	  setting. SoCs with a shared DFIFO (RTL8730E, RTL8721Dx) support a
+	  single ISOC IN endpoint, so it can not be combined with record there.
+
+config USBD_UAC_RECORD
+	bool "Record (microphone)"
+
+if USBD_UAC_RECORD
+
+choice USBD_UAC_RECORD_CH
+	prompt "Record channels"
+	default USBD_UAC_RECORD_CH_2
+
+config USBD_UAC_RECORD_CH_1
+	bool "1"
+
+config USBD_UAC_RECORD_CH_2
+	bool "2"
+
+endchoice
+
+choice USBD_UAC_RECORD_BIT
+	prompt "Record bit width"
+	default USBD_UAC_RECORD_BIT_16
+
+config USBD_UAC_RECORD_BIT_16
+	bool "16-bit"
+
+config USBD_UAC_RECORD_BIT_24
+	bool "24-bit"
+
+config USBD_UAC_RECORD_BIT_32
+	bool "32-bit"
+
+endchoice
+
+choice USBD_UAC_RECORD_FREQ
+	prompt "Record sampling rate"
+	default USBD_UAC_RECORD_FREQ_16K
+
+config USBD_UAC_RECORD_FREQ_8K
+	bool "8 kHz"
+
+config USBD_UAC_RECORD_FREQ_16K
+	bool "16 kHz"
+
+config USBD_UAC_RECORD_FREQ_32K
+	bool "32 kHz"
+
+config USBD_UAC_RECORD_FREQ_44P1K
+	bool "44.1 kHz"
+
+config USBD_UAC_RECORD_FREQ_48K
+	bool "48 kHz"
+
+config USBD_UAC_RECORD_FREQ_96K
+	bool "96 kHz"
+
+config USBD_UAC_RECORD_FREQ_192K
+	bool "192 kHz"
+
+endchoice
+
+endif # USBD_UAC_RECORD
+
+endif # USBD_UAC
 
 config USBD_VENDOR
-	bool "VENDOR device"
-	depends on USB_DEVICE_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB VENDOR device.
+	bool "Vendor"
 
 config USBD_DFU
-	bool "DFU device"
-	depends on USB_DEVICE_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB DFU (Device Firmware Update) device.
+	bool "DFU"
 
-# Composite Class selection
-config USBD_COMPOSITE_CDC_ACM_HID
-	bool "Composite CDC ACM + HID"
-	depends on USBD_COMPOSITE
+if USBD_DFU
 
-config USBD_COMPOSITE_CDC_ACM_MSC
-	bool "Composite CDC ACM + MSC"
-	depends on USBD_COMPOSITE
+config USBD_DFU_WILL_DETACH
+	bool "Device generates its own detach after DFU_DETACH"
+	default y
 
-config COMP_MSC_RAM_DISK
-	bool "Composite MSC RAM disk"
-	depends on USBD_COMPOSITE_CDC_ACM_MSC
-	help
-	  This option to use RAM as storage media.
+config USBD_DFU_MANIFESTATION_TOLERANT
+	bool "Tolerate further operations after manifestation"
+	default y
 
-config COMP_MSC_RAM_DISK_ZEPHYR_FATFS
-	bool "Use RAM with fatfs"
-	depends on COMP_MSC_RAM_DISK
+config USBD_DFU_CAN_UPLOAD
+	bool "Support DFU_UPLOAD"
+	default y
 
-# Host Class selection
+endif # USBD_DFU
+
+endif # USB_DEVICE_AMEBA
+
+if USB_HOST_AMEBA
+
+comment "USB Host Class Selection"
+
 config USBH_CDC_ACM
-	bool "CDC ACM host"
-	depends on USB_HOST_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB CDC ACM host.
+	bool "CDC ACM"
 
-config USBH_VENDOR
-	bool "VENDOR host"
-	depends on USB_HOST_AMEBA
+config USBH_CDC_ACM_NOTIFY
+	bool "CDC ACM notification support"
+	depends on USBH_CDC_ACM
 	help
-	  This option enables the Realtek Ameba Zephyr USB VENDOR host.
+	  Open the INTR IN pipe and report SERIAL_STATE through the notify
+	  callback.
+
+config USBH_CDC_ECM
+	bool "CDC ECM"
+	depends on REALTEK_AMEBA_AT_SHELL
+	help
+	  USB Ethernet host (CDC ECM). The class carries Ethernet frames, the
+	  examples bind it to a Zephyr Ethernet network interface. The class
+	  registers the AT+USBHECMT test command, so it needs the AT shell.
+
+config USBH_CDC_NCM
+	bool "CDC NCM"
+	help
+	  USB Ethernet host (CDC NCM). The class carries Ethernet frames, the
+	  examples bind it to a Zephyr Ethernet network interface.
+
+config USBH_CDC_NCM_TX_AGGREGATION
+	bool "NCM TX datagram aggregation"
+	depends on USBH_CDC_NCM
+	help
+	  Pack several Ethernet frames into one NTB towards the device.
+
+config USBH_RNDIS
+	bool "RNDIS"
+	help
+	  USB Ethernet host (RNDIS). The class carries Ethernet frames, the
+	  examples bind it to a Zephyr Ethernet network interface.
+
+config USBH_MSC
+	bool "MSC"
+	help
+	  Mass storage host (Bulk-Only Transport, SCSI transparent command set).
+
+config USBH_MSC_DISK
+	bool "Zephyr disk for the attached U-disk"
+	depends on USBH_MSC
+	depends on DISK_ACCESS
+	default y
+	help
+	  Register LUN 0 of the attached U-disk as the Zephyr disk
+	  USBH_MSC_DISK_NAME, see host/msc/usbh_msc_disk.c, so a file system is mounted on it through the
+	  disk_access API, e.g. fs_mount() of a FAT volume at "/USB:". The disk
+	  reports no media until the class has set the unit up.
+
+config USBH_MSC_DISK_NAME
+	string "Disk name"
+	depends on USBH_MSC_DISK
+	default "USB"
+	help
+	  For FatFs, list it in FS_FATFS_CUSTOM_MOUNT_POINTS, since the disk is
+	  not a devicetree node.
+
+# The switch of the disk glue in the class.cmake and usbh_msc.h shared with the Ameba SDK
+config VFS_USB_HOST
+	def_bool USBH_MSC_DISK
+
+config USBH_HID
+	bool "HID"
 
 config USBH_UAC
-	bool "UAC host"
-	depends on USB_HOST_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB UAC host.
-
-config USBH_DFU
-	bool "DFU host"
-	depends on USB_HOST_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB DFU (Device Firmware Update) host.
-
-config USBH_COMPOSITE
-	bool "Composite host"
-	depends on USB_HOST_AMEBA
-
-config USBH_COMPOSITE_HID_UAC
-	bool "Composite HID + UAC"
-	depends on USBH_COMPOSITE
-
-config USBH_COMPOSITE_HID_UAC1
-	bool "UAC 1.0"
-	depends on USBH_COMPOSITE_HID_UAC
+	bool "UAC"
 
 config USBH_UVC
-	bool "UVC host"
-	depends on USB_HOST_AMEBA
-	help
-	  This option enables the Realtek Ameba Zephyr USB UVC (USB Video Class) host.
+	bool "UVC"
 
 config USBH_UVC_FRAME_BUF_SIZE
-	int "UVC frame buffer size (bytes)"
+	int "UVC example frame buffer size (bytes)"
 	depends on USBH_UVC
-	default 174080
+	default 0
 	help
-	  Size of each UVC video frame buffer in bytes (3 buffers are allocated).
-	  For MJPEG 720p 30fps: avg ~41KB, recommend 125-170KB (default 174080).
-	  Boards with limited SRAM (e.g. rtl8721f_evb 296KB) should reduce this;
-	  40960 (40KB) works for VGA/QVGA capture with hardware decode.
-	  For 720p on rtl8721f_evb with hardware decode, enable PSRAM and use 174080.
+	  Overrides USBH_UVC_FRAME_BUF_SIZE of the UVC examples, 0 keeps the
+	  example default. Lower it on a board without PSRAM, e.g. 40960 for
+	  VGA/QVGA MJPEG on rtl8721f_evb.
+
+config USBH_VENDOR
+	bool "Vendor"
+
+config USBH_DFU
+	bool "DFU"
+
+endif # USB_HOST_AMEBA
+
+config USB_ETH_ADAPTER
+	bool "USB Ethernet frame path to the network stack"
+	depends on USBD_CDC_ECM || USBD_CDC_NCM || USBD_RNDIS || USBH_CDC_ECM || USBH_CDC_NCM || USBH_RNDIS
+	default y
+	help
+	  The only link between the USB Ethernet classes and the network stack,
+	  see common/app/usb_eth_adapter.h, common to the SDKs: the application
+	  registers the TX of its class with usb_eth_func_register() and hands
+	  each received frame to usb_eth_receive(), the network interface
+	  registers its RX with usb_eth_netif_register(). No network stack
+	  symbol is used, a class runs with it alone.
+
+config USB_ETH_ITF
+	bool "USB Ethernet interface of the network stack"
+	depends on USB_ETH_ADAPTER
+	depends on NETWORKING && NET_L2_ETHERNET
+	default y
+	help
+	  One Ethernet interface of the Zephyr network stack for the USB
+	  Ethernet applications, see common/app/usb_eth_itf.h: MAC, link,
+	  default route, IPv4 address, DHCP client and server. Its frames go
+	  through USB_ETH_ADAPTER.
+
+config USB_AUDIO_ADAPTER
+	bool "USB Audio local playback and record"
+	depends on USBD_UAC || USBH_UAC
+	default y
+	help
+	  The local audio of the USB Audio applications, see
+	  common/app/usb_audio_adapter.h, built with the UAC classes as on the
+	  Ameba SDK: playback to the codec DAC of the codec-dac devicetree
+	  node through I2S, record from the DMIC of the codec node. A board
+	  without the node has no stream of that direction, its open fails and
+	  the application only drops or makes up the audio.
 
 endif # REALTEK_AMEBA_ZEPHYR_USB

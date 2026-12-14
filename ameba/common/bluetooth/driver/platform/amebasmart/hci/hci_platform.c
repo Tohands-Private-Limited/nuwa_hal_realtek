@@ -5,17 +5,16 @@
  */
 
 #include "osif.h"
-#include "hci/hci_common.h"
+#include "hci_controller.h"
 #include "hci_uart.h"
 #include "hci_platform.h"
 #include "bt_debug.h"
 #include "platform_autoconf.h"
-#include "os_wrapper.h"
-#include "ameba.h"
-#if defined(CONFIG_BT_COEXIST)
-#include "rtw_coex_host_api.h"
+#if defined(CONFIG_WLAN) && CONFIG_WLAN
+#include "wifi_api_types.h"
+extern void wifi_ps_en_by_bt_state(u8 enable);
+extern int wifi_is_running(unsigned char wlan_idx);
 #endif
-#include "rtw_wifi_defs.h"
 
 #define HCI_PHY_EFUSE_OFFSET       0x740
 #define HCI_PHY_EFUSE_LEN          0x70
@@ -53,8 +52,8 @@ unsigned char hci_init_config_s0[] = {
 	/* BT MAC address */
 	0x30, 0x00, 0x06, 0x8A, 0xD5, 0x23, 0x4C, 0xE0, 0x00,
 
-	/* LOG Uart Baudrate 115200 */
-	0x08, 0x00, 0x04, 0x00, 0xC2, 0x01, 0x00,
+	/* LOG Uart Baudrate 500000 */
+	0x08, 0x00, 0x04, 0x20, 0xA1, 0x07, 0x00,
 
 	/* HCI Uart Baudrate 3M */
 	0x0C, 0x00, 0x04, 0x01, 0x80, 0x92, 0x04,
@@ -76,7 +75,7 @@ unsigned char hci_init_config_s0[] = {
 	0x82, 0x02, 0x08, 0x4D, 0x51, 0x51, 0x4D, 0x4D, 0x4D, 0x4D, 0x4D,
 
 	/* RF: iqm_max_txgain_LE1M_2402(1), iqm_max_txgain_LE1M_2480(1), iqm_max_txgain_LE2M_2402(1), iqm_max_txgain_LE2M_2480(1)*/
-	0x8A, 0x02, 0x04, 0x70, 0x70, 0x70, 0x70
+	0x8A, 0x02, 0x04, 0x5C, 0x5C, 0x5C, 0x5C
 };
 unsigned int hci_init_config_len_s0 = sizeof(hci_init_config_s0);
 
@@ -90,8 +89,8 @@ unsigned char hci_init_config_s1[] = {
 	/* BT MAC address */
 	0x30, 0x00, 0x06, 0x8A, 0xD5, 0x23, 0x4C, 0xE0, 0x00,
 
-	/* LOG Uart Baudrate 115200 */
-	0x08, 0x00, 0x04, 0x00, 0xC2, 0x01, 0x00,
+	/* LOG Uart Baudrate 500000 */
+	0x08, 0x00, 0x04, 0x20, 0xA1, 0x07, 0x00,
 
 	/* HCI Uart Baudrate 3M */
 	0x0C, 0x00, 0x04, 0x01, 0x80, 0x92, 0x04,
@@ -113,7 +112,7 @@ unsigned char hci_init_config_s1[] = {
 	0x82, 0x02, 0x08, 0x4F, 0x53, 0x53, 0x4F, 0x4F, 0x4F, 0x4F, 0x4F,
 
 	/* RF: iqm_max_txgain_LE1M_2402(1), iqm_max_txgain_LE1M_2480(1), iqm_max_txgain_LE2M_2402(1), iqm_max_txgain_LE2M_2480(1)*/
-	0x8A, 0x02, 0x04, 0x70, 0x70, 0x70, 0x70
+	0x8A, 0x02, 0x04, 0x5C, 0x5C, 0x5C, 0x5C
 };
 unsigned int hci_init_config_len_s1 = sizeof(hci_init_config_s1);
 
@@ -122,9 +121,6 @@ unsigned int hci_init_config_len = 0;
 
 static uint8_t  hci_cfg_bd_addr[HCI_MAC_ADDR_LEN] = {0};
 static uint32_t hci_cfg_flag                      = 0;
-
-extern void wifi_ps_en_by_bt_state(u8 enable);
-extern int wifi_is_running(unsigned char wlan_idx);
 
 void hci_platform_cfg_bd_addr(uint8_t *bdaddr)
 {
@@ -362,9 +358,6 @@ static void bt_power_on(void)
 	}
 	set_reg_value(0x42008200, BIT25, 1);                /* Release BTON por, BT Memory */
 	set_reg_value(0x42008208, BIT13, 1);                /* Release BTON reset */
-	if (HCI_BT_KEEP_AWAKE) {
-		set_reg_value(0x42008250, BIT13, 1);            /* enable HOST_WAKE_BT */
-	}
 }
 
 void bt_power_off(void)
@@ -409,7 +402,6 @@ bool rtk_bt_pre_enable(void)
 		}
 
 		wifi_ps_en_by_bt_state(DISABLE);
-
 	}
 #endif
 

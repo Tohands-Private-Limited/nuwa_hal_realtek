@@ -571,9 +571,6 @@ void BOOT_SOC_ClkSet(void)
 	RTK_LOGI(TAG, "NP Freq %lu MHz\n", NPCLK);
 	RTK_LOGI(TAG, "AP Freq %lu MHz\n", APCLK);
 	RTK_LOGI(TAG, "LP Freq %lu MHz\n", LPCLK / MHZ_TICK_CNT);
-
-	/* Note that if no anti-rollback and warm reset continuously, clear BOOT_CNT to avoid boot from older bootloader */
-	BKUP_Write(BKUP_REG0, BKUP_Read(BKUP_REG0) & ~BOOT_CNT_MASK);
 }
 
 // 0x1 for core 0, 0x3 for core 0/1
@@ -961,7 +958,7 @@ __weak void BOOT_Image1(void)
 	//RRAM->IPC_Share_Mem = (u32) __km0_ipc_memory_start__;
 	RRAM->IMQ_INIT_DONE = 0;
 
-	flash_highspeed_setup();
+	flash_highspeed_setup(flash_get_readmode(Flash_ReadMode), SPIC_CLK_LIMIT);
 	RTK_LOGI(TAG, "(meminfo.mem_type==0x%x\n", meminfo.mem_type);
 
 	if ((meminfo.mem_type & MCM_TYPE_PSRAM) == MCM_TYPE_PSRAM) {

@@ -8,3 +8,4 @@ zephyr_library_sources_ifdef(CONFIG_MCUBOOT
 	ameba_boot_trustzonecfg.c
 )
 zephyr_library_sources_ifdef(CONFIG_PM ameba_sleepcfg.c)
+zephyr_library_sources_ifdef(CONFIG_WIFI_AMEBA ameba_wifi_country_code_table_usrcfg.c)

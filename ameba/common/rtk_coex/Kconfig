@@ -4,10 +4,13 @@
 if REALTEK_AMEBA_ZEPHYR_WIFI
 
 config BT_COEXIST
-	bool "Enable CoExist"
+	bool "Enable CoExist" if SOC_SERIES_AMEBAD
 	default y if !SOC_SERIES_AMEBAD
 	select COEXIST_HOST if !SINGLE_CORE_WIFI
 	select PLATFORM_ZEPHYR
+	help
+	  Wi-Fi/Bluetooth coexistence. Always y except on AmebaD, as the
+	  prebuilt NP image (*_image2_all.bin) is always the coex build.
 
 config COEXIST_HOST
 	bool

@@ -6,7 +6,7 @@
 
 #include "osif.h"
 #include "hci_platform.h"
-#include "hci_common.h"
+#include "hci_controller.h"
 #include "hci_transport.h"
 #include "bt_debug.h"
 #include "dlist.h"
@@ -60,8 +60,8 @@ static void hci_patch_download_done(void)
 
 static uint32_t _parse_patch(uint8_t *p_buf)
 {
-	uint16_t patch_num, fw_chip_id, fw_len;
-	uint32_t i, fw_offset;
+	uint16_t patch_num, fw_chip_id, fw_len = 0;
+	uint32_t i, fw_offset = 0;
 	bool patch_found = false;
 
 	LE_TO_UINT16(patch_num, p_buf);
@@ -225,7 +225,7 @@ uint8_t hci_patch_download_v1(uint16_t opcode, uint8_t *p_patch, uint32_t patch_
 			goto dl_patch_done;
 		}
 
-		ret = hci_sa_send(HCI_CMD, buf, buf[2] + 3, true);
+		ret = hci_sa_send(HCI_CMD, buf, buf[2] + 3, sizeof(buf_raw) - RESERVE_LEN, true);
 		if (HCI_SUCCESS != ret) {
 			goto dl_patch_done;
 		}

@@ -18,4 +18,7 @@ config AS_INIC_AP
 config SINGLE_CORE_WIFI
 	bool
 
+# HIGH_TP_TEST, used by ameba_wificfg.c, is defined by the Ameba Wi-Fi driver
+# (zephyr/drivers/wifi/ameba/Kconfig.ameba).
+
 endif # REALTEK_AMEBA_ZEPHYR_WIFI

@@ -223,7 +223,7 @@ void boot_prepare(uint32_t flash_phy_addr,
 
 	BOOT_Disable_PadSlewRate();
 
-	flash_highspeed_setup();
+	flash_highspeed_setup(flash_get_readmode(Flash_ReadMode), SPIC_CLK_LIMIT);
 
 	/* backup flash_init_para address for KM0 */
 	DCache_Clean((uint32_t)&flash_init_para, sizeof(FLASH_InitTypeDef));

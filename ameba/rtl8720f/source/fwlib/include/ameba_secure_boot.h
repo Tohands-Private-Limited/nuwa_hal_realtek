@@ -7,7 +7,7 @@
 #ifndef _AMEBA_SECURITY_BOOT_H_
 #define _AMEBA_SECURITY_BOOT_H_
 
-#include "bootutil_misc.h"
+#include "rom/bootutil_misc.h"
 
 #ifdef __cplusplus
 extern "C" {

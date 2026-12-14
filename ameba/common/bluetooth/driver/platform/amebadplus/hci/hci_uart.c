@@ -12,13 +12,16 @@
 #include "bt_debug.h"
 #include "hal_platform.h"
 #include "hci_platform.h"
-#include "hci/hci_common.h"
-#include <zephyr/irq.h>
+#include "hci_controller.h"
+#include "platform_autoconf.h"
+#if defined(CONFIG_WLAN) && CONFIG_WLAN
+extern int wifi_wake_pll_rdy_in_ps_state(u8 need);
+#endif
 
 #define HCI_UART_IDX             (2)
 #define HCI_UART_DEV             (UART2_DEV)
 #define HCI_UART_IRQ             (UART2_BT_IRQ)
-#define HCI_UART_IRQ_PRIO        (INT_PRI_MIDDLE)
+#define HCI_UART_IRQ_PRIO        (INT_PRI_LOWEST)
 
 static struct hci_uart_t {
 	/* UART */
@@ -30,7 +33,44 @@ static struct hci_uart_t {
 	void            *tx_done_sem;
 } *g_uart = NULL;
 
-extern int wifi_wake_pll_rdy_in_ps_state(u8 need);
+void hci_uart_op_irq(bool op)
+{
+	if (op) {
+		/* Enable HCI uart irq */
+		InterruptEn(HCI_UART_IRQ, HCI_UART_IRQ_PRIO);
+	} else {
+		/* Disable HCI uart irq */
+		InterruptDis(HCI_UART_IRQ);
+	}
+}
+
+void hci_uart_op_host_wake_bt(bool op)
+{
+	if (op) {
+		/* Enable HOST_WAKE_BT */
+		set_reg_value(0x41008280, BIT13, 1);
+	} else {
+		/* Disable HOST_WAKE_BT */
+		set_reg_value(0x41008280, BIT13, 0);
+	}
+}
+
+void hci_wakeup_bt_controller(void)
+{
+#if defined(CONFIG_WLAN) && CONFIG_WLAN
+	/* Trigger wifi pll ready for bt action */
+	wifi_wake_pll_rdy_in_ps_state(1);
+#endif
+	hci_uart_op_host_wake_bt(true);
+	osif_delay(2);    /* Ensure the high pulse >= 1ms */
+	hci_uart_op_host_wake_bt(false);
+	hci_uart_op_host_wake_bt(true);
+	osif_delay(8);
+#if defined(CONFIG_WLAN) && CONFIG_WLAN
+	/* Wifi restore */
+	wifi_wake_pll_rdy_in_ps_state(0);
+#endif
+}
 
 uint8_t hci_uart_set_bdrate(uint32_t baudrate)
 {
@@ -106,16 +146,14 @@ uint16_t hci_uart_send(uint8_t *buf, uint16_t len)
 	g_uart->tx_buf = buf;
 	g_uart->tx_len = len;
 
-	if (!HCI_BT_KEEP_WAKE) {
-		if (!hci_is_mp_mode()) {
-#if defined(CONFIG_WLAN) && CONFIG_WLAN
-			/* trigger wifi pll ready for bt action */
-			wifi_wake_pll_rdy_in_ps_state(1);
-#endif
-		}
-		/* acquire host wake bt */
-		set_reg_value(0x41008280, BIT13, 1); /* enable HOST_WAKE_BT */
+#if defined(HCI_BT_POWER_SAVE_MODE) && (HCI_BT_POWER_SAVE_MODE == 1)
+	hci_acquire_bt_wakelock();
+
+	if (!hci_is_mp_mode() && hci_get_first_wakeup()) {
+		hci_wakeup_bt_controller();
+		hci_set_first_wakeup(false);
 	}
+#endif
 
 	UART_INTConfig(HCI_UART_DEV, RUART_BIT_ETBEI, ENABLE);
 
@@ -126,16 +164,9 @@ uint16_t hci_uart_send(uint8_t *buf, uint16_t len)
 		}
 	}
 
-	if (!HCI_BT_KEEP_WAKE) {
-		/* release host wake bt */
-		set_reg_value(0x41008280, BIT13, 0); /* disable HOST_WAKE_BT */
-		if (!hci_is_mp_mode()) {
-#if defined(CONFIG_WLAN) && CONFIG_WLAN
-			/* wifi restore */
-			wifi_wake_pll_rdy_in_ps_state(0);
+#if defined(HCI_BT_POWER_SAVE_MODE) && (HCI_BT_POWER_SAVE_MODE == 1)
+	hci_release_bt_wakelock();
 #endif
-		}
-	}
 
 	/* Trigger TX Empty Interrrupt, so TX done here */
 	return len;
@@ -207,10 +238,8 @@ uint8_t hci_uart_open(void)
 
 	/* Disable and Enable UART Interrupt */
 	InterruptDis(HCI_UART_IRQ);
-	/* InterruptUnRegister(HCI_UART_IRQ); */
-	irq_disconnect_dynamic(HCI_UART_IRQ, HCI_UART_IRQ_PRIO, (void (*)(const void *))_uart_irq, NULL, 0);
-	/* InterruptRegister((IRQ_FUN)_uart_irq, HCI_UART_IRQ, NULL, HCI_UART_IRQ_PRIO); */
-	irq_connect_dynamic(HCI_UART_IRQ, HCI_UART_IRQ_PRIO, (void (*)(const void *))_uart_irq, NULL, 0);
+	InterruptUnRegister(HCI_UART_IRQ);
+	InterruptRegister((IRQ_FUN)_uart_irq, HCI_UART_IRQ, (u32)NULL, HCI_UART_IRQ_PRIO);
 	InterruptEn(HCI_UART_IRQ, HCI_UART_IRQ_PRIO);
 
 	UART_INTConfig(HCI_UART_DEV, RUART_BIT_ETBEI, DISABLE);
@@ -230,8 +259,7 @@ uint8_t hci_uart_close(void)
 
 	/* Disable UART Interrupt and UART */
 	InterruptDis(HCI_UART_IRQ);
-	/* InterruptUnRegister(HCI_UART_IRQ); */
-	irq_disconnect_dynamic(HCI_UART_IRQ, HCI_UART_IRQ_PRIO, (void (*)(const void *))_uart_irq, NULL, 0);
+	InterruptUnRegister(HCI_UART_IRQ);
 	UART_DeInit(HCI_UART_DEV);
 
 	return HCI_SUCCESS;

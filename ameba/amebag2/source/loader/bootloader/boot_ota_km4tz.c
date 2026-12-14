@@ -8,6 +8,7 @@
 #include "ameba_secure_boot.h"
 #include "bootloader_km4tz.h"
 #include "boot_ota_km4tz.h"
+#include "ameba_ota_rollback.h"
 #ifdef CONFIG_COMPRESS_OTA_IMG
 #include "ameba_boot_lzma.h"
 #endif
@@ -42,28 +43,8 @@ u32 OTA_Region[IMG_TYPE_CNT][2] = {0};
   */
 static s64 BOOT_OTA_GetCertRollbackVer(void)
 {
-	u32 Anti_VerNum = 0, VER0, VER1;
-
-	/* Cert/app version is same, so Anti_VerNum for cert/app can be same */
-	if (SYSCFG_OTP_AntiRollback()) {
-		VER0 = HAL_READ32(OTPC_REG_BASE, SEC_BOOT_VER0);
-		VER1 = HAL_READ32(OTPC_REG_BASE, SEC_BOOT_VER1);
-
-		for (int i = 0; i < 32; i++) {
-			if ((VER0 & BIT(i)) == 0) {
-				Anti_VerNum++;
-			}
-
-			if ((VER1 & BIT(i)) == 0) {
-				Anti_VerNum++;
-			}
-		}
-
-		/*Only Check MajorImgVer with Anti_VerNum in otp*/
-		Anti_VerNum = Anti_VerNum << 16;
-	}
-
-	return Anti_VerNum;
+	/* Only Check MajorImgVer with the APP version in otp, the BOOT version is checked by the ROM */
+	return (s64)OTA_AntiRollback_GetAppVer() << 16;
 }
 
 static void BOOT_OTA_ValidIMGNum(void)
@@ -121,16 +102,21 @@ u8 BOOT_OTA_SlotSelect(void)
  * Only the memory space and the bootloader's own memory are checked, not how the layout divides it.
  * A copy may go anywhere in SRAM or PSRAM, in the non-secure or the secure alias, whose limits are
  * SRAM_END and PSRAM_END of the layout. Peripherals are outside of both. It must not overlap the RAM
- * that is fixed for the CPUs, from SRAM_BASE to the end of the IMG1 slot: ROM BSS, MSP, the NP IPC RAM
- * and the bootloader. */
+ * that the layout fixes for the CPUs and the bootloader: [SRAM_BASE, __boot_fixed_end__), which is ROM BSS,
+ * MSP and the IMG1 slot, and [__boot_loader_start__, __boot_loader_end__), the FULLMAC bootloader and manifest. */
+/* true if [addr, addr + len) and [start, end) have a byte in common, without adding addr and len */
+static bool BOOT_RangeOverlap(u32 addr, u32 len, u32 start, u32 end)
+{
+	return (addr < end) && ((addr >= start) || (len > (start - addr)));
+}
+
 static bool BOOT_SubImgDstValid(u32 DstAddr, u32 Len)
 {
-	u32 FixedEnd = (u32)__rtk_fixed_addr__ + (u32)__img1_sram_size__;
 	u32 Alias;
 
 	for (Alias = 0; Alias <= TZ_IDAU_SEC_OFFSET; Alias += TZ_IDAU_SEC_OFFSET) {
-		/* the range overlaps [SRAM_BASE, FixedEnd) if it starts inside it, or starts below it and reaches it */
-		if ((DstAddr >= SRAM_BASE + Alias) && (DstAddr < FixedEnd + Alias)) {
+		if (BOOT_RangeOverlap(DstAddr, Len, SRAM_BASE + Alias, (u32)__boot_fixed_end__ + Alias)
+			|| BOOT_RangeOverlap(DstAddr, Len, (u32)__boot_loader_start__ + Alias, (u32)__boot_loader_end__ + Alias)) {
 			return false;
 		}
 	}
@@ -164,8 +150,9 @@ u8 BOOT_LoadSubImage(SubImgInfo_TypeDef *SubImgInfo, u32 StartAddr, u8 Num, char
 		DstAddr = ImgHdr.image_addr - IMAGE_HEADER_LEN;
 		Len = ImgHdr.image_size + IMAGE_HEADER_LEN;
 
+		/* header-only sub-image is not copied, skip the destination check */
 		/* anything but flash has to be memory outside of the bootloader, this also refuses a wrapped DstAddr */
-		if (!IS_FLASH_ADDR(DstAddr) && !BOOT_SubImgDstValid(DstAddr, Len)) {
+		if (!IS_FLASH_ADDR(DstAddr) && (Len != IMAGE_HEADER_LEN) && !BOOT_SubImgDstValid(DstAddr, Len)) {
 			RTK_LOGD(TAG, "%s invalid\n", ImgName[i]);
 			return FALSE;
 		}
@@ -478,6 +465,9 @@ u8 BOOT_OTA_IMG(void)
 	if (ValidIMGNum == NONEVALIDIMG) {
 		goto Fail;
 	}
+
+	/* step2.2: pick the APP slot for this boot by the ROM BootCnt */
+	ImgIndex = OTA_Rollback_SelectApp(ImgIndex, ValidIMGNum);
 
 	/* step3: check img from selected idx */
 	for (i = 0; i < ValidIMGNum; i++) {

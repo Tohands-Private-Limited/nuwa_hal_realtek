@@ -10,7 +10,6 @@ set(LIB_PATH ${ZEPHYR_CURRENT_MODULE_DIR}/zephyr/blobs/ameba/${CONFIG_SOC_SERIES
 if(EXISTS ${LIB_PATH})
   zephyr_link_libraries_ifdef(CONFIG_WIFI_AMEBA ${LIB_PATH}/lib_wifi_whc_ipc_host.a)
   zephyr_link_libraries_ifdef(CONFIG_WIFI_AMEBA ${LIB_PATH}/lib_rtw_event.a)
-  zephyr_link_libraries_ifdef(CONFIG_WIFI_AMEBA ${LIB_PATH}/lib_wifi_api.a)
   zephyr_link_libraries_ifdef(CONFIG_WIFI_AMEBA ${LIB_PATH}/lib_wpa_lite.a)
   zephyr_link_libraries_ifdef(CONFIG_WIFI_AMEBA ${LIB_PATH}/lib_wifi_com_sec.a)
   zephyr_link_libraries_ifdef(CONFIG_WIFI_AMEBA ${LIB_PATH}/lib_wifi_rtk_app.a)
@@ -120,6 +119,7 @@ if(CONFIG_MCUBOOT)
     source/fwlib/ram_common/ameba_swr_calib.c
     source/fwlib/ram_common/ameba_psram.c
     source/fwlib/ram_common/ameba_flashclk.c
+    source/fwlib/ram_common/ameba_nor_flash.c
     source/fwlib/ram_common/ameba_ddrphy.c
     source/fwlib/ram_common/ameba_rxi316_dram_init.c
     source/fwlib/ram_common/ameba_flash_ram.c

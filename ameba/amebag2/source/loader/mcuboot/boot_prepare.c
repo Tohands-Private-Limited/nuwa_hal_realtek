@@ -256,7 +256,7 @@ void boot_prepare(uint32_t flash_phy_addr,
 						 app_flash_size, ap_logic_addr, np_logic_addr);
 
 	BOOT_Data_Flash_Init();
-	flash_highspeed_setup();
+	flash_highspeed_setup(flash_get_readmode(Flash_ReadMode), CLK_LIMIT_SPIC);
 
 	FIH_CALL(BOOT_RAM_TZCfg, fih_rc);
 	if (FIH_NOT_EQ(fih_rc, FIH_SUCCESS)) {
