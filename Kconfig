@@ -1,4 +1,9 @@
 # Copyright (c) 2024 Realtek Semiconductor Corp.
 # SPDX-License-Identifier: Apache-2.0
 
+# Zephyr >= 4.4 ships its own realtek_ameba SoC family, which selects HAS_REALTEK_AMEBA.
+# Upstream defines it in zephyr/modules/hal_realtek (kconfig-ext glue), not used for this HAL.
+config HAS_REALTEK_AMEBA
+	bool
+
 rsource "ameba/Kconfig"
