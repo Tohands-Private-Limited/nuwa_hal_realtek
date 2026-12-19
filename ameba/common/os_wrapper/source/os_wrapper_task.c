@@ -37,7 +37,8 @@ int rtos_sched_resume(void)
 int rtos_sched_get_state(void)
 {
 	int status = FAIL;
-	if (z_swap_next_thread() == NULL) {
+	/* z_swap_next_thread() is SMP-only (and internal) since Zephyr 4.5 */
+	if (k_is_pre_kernel()) {
 		status = RTOS_SCHED_NOT_STARTED;
 	} else if (_current->base.sched_locked != 0U) {
 		status = RTOS_SCHED_SUSPENDED;

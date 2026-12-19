@@ -26,6 +26,7 @@ zephyr_include_directories(
 )
 
 zephyr_library_sources(
+	source/zephyr_compat/zephyr_abi_compat.c
 	source/fwlib/rtl8735b/source/ram/hal_timer.c
 	source/fwlib/rtl8735b/source/ram_s/hal_wdt.c
 	source/fwlib/rtl8735b/source/ram/hal_gdma.c
